@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Flarm kijker</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<style>
+:root { --ink:#000; --line:#c4c4c4; --soft:#efefef; --red:#d00000; --green:#006b2d; }
+* { box-sizing:border-box; min-width:0; }
+html, body { height:100%; }
+body { margin:0; background:#fff; color:var(--ink); font:18px/1.35 system-ui, Roboto, sans-serif; display:flex; flex-direction:column; }
+header { display:flex; align-items:center; gap:10px; padding:8px 12px; border-bottom:2px solid #000; }
+#state { flex:1; font-weight:600; font-size:16px; }
+button, input, select { font:inherit; min-height:48px; border:2px solid #000; background:#fff; color:#000; border-radius:8px; padding:6px 14px; }
+button { font-weight:700; }
+button.main { background:#000; color:#fff; }
+button.on { background:var(--red); border-color:var(--red); color:#fff; }
+button:focus-visible, input:focus-visible { outline:3px solid #1463ff; outline-offset:2px; }
+main { flex:1; overflow-y:auto; padding:10px 12px; }
+section { display:none; }
+section.show { display:block; }
+nav { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); border-top:2px solid #000; }
+nav button { border:0; border-radius:0; min-height:56px; padding:4px; font-size:16px; }
+nav button[aria-selected=true] { background:#000; color:#fff; }
+#best { border-radius:10px; padding:10px 14px; background:var(--soft); }
+#best.yes { background:var(--green); color:#fff; }
+#best b { display:block; font-size:34px; line-height:1.1; }
+#best span { font-size:19px; font-weight:600; }
+#alarm { display:none; margin-top:8px; border-radius:10px; padding:10px 14px; background:var(--red); color:#fff; font-size:22px; font-weight:700; }
+#radarBox { position:relative; max-width:520px; margin:8px auto; }
+canvas { display:block; width:100%; }
+#range { position:absolute; right:0; bottom:0; display:flex; gap:6px; }
+#range button { min-width:52px; font-size:22px; padding:0; }
+#count { margin:6px 0; font-weight:600; }
+ul { list-style:none; margin:0; padding:0; }
+#list li { display:grid; grid-template-columns:86px minmax(0,1fr) 44px; gap:10px; align-items:center; padding:8px 6px; border-top:1px solid var(--line); }
+#list li.best { background:#d9f2e2; }
+#list li.old { opacity:.5; }
+#list .climb { font-size:26px; font-weight:800; }
+#list .climb.no { font-weight:500; color:#444; }
+#list .where { font-weight:700; }
+#list small { display:block; font-size:15px; color:#333; }
+#list svg { width:40px; height:40px; }
+#raw { font:13px/1.45 ui-monospace, monospace; white-space:pre-wrap; overflow-wrap:anywhere; margin:8px 0 0; }
+.row { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; align-items:center; }
+h2 { font-size:21px; margin:18px 0 6px; }
+h2:first-child { margin-top:4px; }
+table { width:100%; border-collapse:collapse; }
+th, td { text-align:left; padding:6px 4px; border-top:1px solid var(--line); }
+td + td, th + th { text-align:right; font-variant-numeric:tabular-nums; }
+#verdict { padding:10px 12px; background:var(--soft); border-radius:8px; font-weight:600; }
+#files li { border-top:1px solid var(--line); padding:8px 0; }
+label.set { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:8px 0; border-top:1px solid var(--line); }
+label.set input[type=number] { width:96px; }
+input[type=checkbox] { width:30px; min-height:30px; }
+p { margin:8px 0; }
+</style>
+</head>
+<body>
+<header>
+  <div id="state" role="status">Niet verbonden</div>
+  <button id="connect" class="main">Verbind</button>
+</header>
+<main>
+  <section id="traffic" class="show">
+    <div id="best"><b>Geen thermiek</b><span>Nog geen toestel dat cirkelt en stijgt</span></div>
+    <div id="alarm" role="alert"></div>
+    <div id="radarBox">
+      <canvas id="radar" aria-label="Radar met de toestellen rondom"></canvas>
+      <div id="range"><button id="less" aria-label="Kleiner bereik">−</button><button id="more" aria-label="Groter bereik">+</button></div>
+    </div>
+    <p id="count"></p>
+    <ul id="list"></ul>
+  </section>
+
+  <section id="data">
+    <h2>Links of rechts?</h2>
+    <p id="verdict"></p>
+    <table>
+      <thead><tr><th>Berichten</th><th>Links</th><th>Rechts</th></tr></thead>
+      <tbody>
+        <tr><td>PFLAU, stuurt het display</td><td id="uLeft">0</td><td id="uRight">0</td></tr>
+        <tr><td>PFLAA, zelf berekend</td><td id="aLeft">0</td><td id="aRight">0</td></tr>
+      </tbody>
+    </table>
+    <p id="last"></p>
+    <h2>Wat er binnenkomt</h2>
+    <p id="types"></p>
+    <div class="row"><button id="pause">Pauzeer</button><button id="clear">Tellers op nul</button></div>
+    <pre id="raw"></pre>
+  </section>
+
+  <section id="records">
+    <h2>Opnemen</h2>
+    <div class="row"><button id="record" class="main">Start opname</button><span id="recInfo"></span></div>
+    <p>Alle regels worden met de tijd bewaard. Laat de app open staan tijdens de vlucht. De SD-kaart blijft de veiligste kopie.</p>
+    <ul id="files"></ul>
+    <h2>Opname afspelen</h2>
+    <p>Kies een bestand van deze app, of een RAW-bestand van de SD-kaart.</p>
+    <div class="row"><input type="file" id="open" accept=".txt,.csv,text/plain" aria-label="Bestand om af te spelen"></div>
+    <div class="row"><button id="demo">Demo met verzonnen verkeer</button><button id="stop">Stop afspelen</button></div>
+  </section>
+
+  <section id="settings">
+    <h2>Instellingen</h2>
+    <label class="set">Hoogste geloofwaardige stijgen (m/s) <input id="maxClimb" type="number" min="1" max="15" step="0.5"></label>
+    <label class="set">Melding bij toestel binnen (km) <input id="near" type="number" min="0.5" max="20" step="0.5"></label>
+    <label class="set">Geluid en trillen <input id="sound" type="checkbox"></label>
+    <label class="set">Beste stijgen uitspreken <input id="speak" type="checkbox"></label>
+    <h2>Hoe het werkt</h2>
+    <p>Een toestel telt pas mee als het minstens 15 seconden gevolgd is en cirkelt. Het stijgen is het gemiddelde over 30 seconden. Optrekken, sleepstarts en motortoestellen tellen niet mee.</p>
+    <p>Een golfje (~) betekent: geschat uit de hoogte, omdat het toestel zijn stijgen verbergt.</p>
+    <p><strong>Gebruik deze app niet om botsingen te vermijden.</strong> FLARM ziet niet elk toestel, en deze app kan achterlopen. Kijk naar buiten.</p>
+  </section>
+</main>
+<nav role="tablist">
+  <button role="tab" data-tab="traffic" aria-selected="true">Verkeer</button>
+  <button role="tab" data-tab="data" aria-selected="false">Data</button>
+  <button role="tab" data-tab="records" aria-selected="false">Opnames</button>
+  <button role="tab" data-tab="settings" aria-selected="false">Instellen</button>
+</nav>
+<script src="flarm.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
